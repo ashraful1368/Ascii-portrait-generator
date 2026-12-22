@@ -1,0 +1,1187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Atelier — Kinetic Portrait Studio</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050608;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    }
+
+    /* Immersive stage */
+    .stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse 65% 55% at 22% 18%, rgba(56, 189, 248, 0.11), transparent 65%),
+        radial-gradient(ellipse 60% 50% at 80% 82%, rgba(168, 85, 247, 0.12), transparent 65%),
+        #050608;
+      overflow: hidden;
+    }
+
+    /* Subtle CRT scanline texture */
+    .stage::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0, 0, 0, 0.22) 3px
+      );
+      opacity: 0.42;
+      z-index: 3;
+    }
+
+    /* Soft vignette */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 52%, rgba(0, 0, 0, 0.65) 100%);
+      z-index: 4;
+    }
+
+    /* Ambient animated background canvas for empty state */
+    #ambientCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      opacity: 0.85;
+      transition: opacity 0.5s ease;
+    }
+    #ambientCanvas.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Main ASCII Portrait Canvas */
+    #asciiCanvas {
+      display: none;
+      position: relative;
+      max-width: 100vw;
+      max-height: 100vh;
+      width: auto;
+      height: auto;
+      cursor: crosshair;
+      z-index: 2;
+      user-select: none;
+      filter: drop-shadow(0 28px 80px rgba(0, 0, 0, 0.85));
+    }
+    #asciiCanvas.visible {
+      display: block;
+    }
+
+    /* Original Photo Overlay */
+    #photoOverlay {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      max-width: 100vw;
+      max-height: 100vh;
+      object-fit: contain;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.3s ease;
+      z-index: 5;
+      border-radius: 6px;
+    }
+    #photoOverlay.visible {
+      opacity: 0.97;
+    }
+
+    /* Frosted Glass Empty Upload Card */
+    .dropzone {
+      position: relative;
+      z-index: 12;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 16px;
+      width: min(92vw, 440px);
+      padding: 44px 32px;
+      border-radius: 24px;
+      background: rgba(10, 12, 18, 0.7);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow:
+        0 0 0 1px rgba(56, 189, 248, 0.08) inset,
+        0 30px 90px rgba(0, 0, 0, 0.65);
+      cursor: pointer;
+      transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      transform: translateY(-4px) scale(1.01);
+      border-color: rgba(56, 189, 248, 0.55);
+      box-shadow:
+        0 0 36px rgba(56, 189, 248, 0.18),
+        0 36px 100px rgba(0, 0, 0, 0.75);
+    }
+    .dropzone.hidden {
+      display: none;
+    }
+
+    .dz-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+    }
+
+    .dz-title {
+      font-size: clamp(26px, 4.5vw, 34px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(120deg, #ffffff 0%, #bae6fd 50%, #e9d5ff 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.1;
+    }
+
+    .dz-sub {
+      font-size: 13.5px;
+      color: #94a3b8;
+      line-height: 1.55;
+      max-width: 310px;
+    }
+
+    .dz-cta {
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 24px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #050608;
+      background: linear-gradient(135deg, #38bdf8 0%, #a855f7 100%);
+      box-shadow: 0 8px 28px rgba(56, 189, 248, 0.3);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .dropzone:hover .dz-cta {
+      box-shadow: 0 12px 34px rgba(168, 85, 247, 0.4);
+    }
+
+    .dz-meta {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      letter-spacing: 0.06em;
+      color: #64748b;
+    }
+
+    /* Floating Top-Right Corner Control Bar */
+    .corner-bar {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 14px;
+      background: rgba(9, 11, 17, 0.78);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+    }
+    .corner-bar.visible {
+      display: flex;
+    }
+
+    .corner-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #64748b;
+      padding-left: 5px;
+      display: none;
+    }
+    @media (min-width: 640px) {
+      .corner-tag { display: inline; }
+    }
+
+    select, button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: #e2e8f0;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 9px;
+      padding: 6px 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      white-space: nowrap;
+    }
+    select {
+      outline: none;
+      background-color: #111520;
+    }
+    select:hover, button:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-accent {
+      background: linear-gradient(135deg, #38bdf8 0%, #8b5cf6 100%);
+      border-color: transparent;
+      color: #050608;
+      font-weight: 700;
+    }
+    .btn-accent:hover {
+      filter: brightness(1.1);
+      background: linear-gradient(135deg, #38bdf8 0%, #8b5cf6 100%);
+    }
+
+    .btn-active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #7dd3fc;
+    }
+    .btn-active:hover {
+      background: rgba(56, 189, 248, 0.3);
+      border-color: rgba(56, 189, 248, 0.85);
+    }
+
+    .btn-icon {
+      padding: 6px 9px;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    /* Expandable Settings Drawer */
+    .drawer {
+      position: fixed;
+      top: 66px;
+      right: 16px;
+      z-index: 24;
+      width: 268px;
+      padding: 15px;
+      border-radius: 16px;
+      background: rgba(9, 11, 17, 0.88);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.7);
+      display: none;
+      flex-direction: column;
+      gap: 13px;
+    }
+    .drawer.open {
+      display: flex;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 0.03em;
+      color: #94a3b8;
+    }
+    .field-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: #e2e8f0;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .toggle-row input {
+      accent-color: #38bdf8;
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .drawer-grid button {
+      padding: 7px 6px;
+      font-size: 11.5px;
+      text-align: center;
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    /* Bottom-Left Status Pill */
+    .status-pill {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      z-index: 25;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(9, 11, 17, 0.72);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #cbd5e1;
+    }
+    .status-pill.visible {
+      display: flex;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 10px #38bdf8;
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    /* Bottom-Right Hint */
+    .hint-pill {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      z-index: 25;
+      display: none;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(9, 11, 17, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    @media (min-width: 700px) {
+      .hint-pill.visible { display: block; }
+    }
+
+    .hidden-file {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <canvas id="ambientCanvas"></canvas>
+    <canvas id="asciiCanvas"></canvas>
+    <img id="photoOverlay" alt="Original reference photo" />
+    <div class="vignette"></div>
+
+    <!-- Empty State Dropzone -->
+    <div class="dropzone" id="dropzone">
+      <div class="dz-badge">● Kinetic Studio</div>
+      <h1 class="dz-title">ASCII Atelier</h1>
+      <p class="dz-sub">
+        Transform any portrait into living, glowing kinetic typography with real-time animations.
+      </p>
+      <div class="dz-cta">Select Image to Begin</div>
+      <p class="dz-meta">DRAG &amp; DROP • CTRL + V PASTE • 100% LOCAL</p>
+    </div>
+  </div>
+
+  <input id="uploadInput" type="file" accept="image/*" class="hidden-file" />
+
+  <!-- Floating Top-Right Corner Bar -->
+  <div class="corner-bar" id="cornerBar">
+    <span class="corner-tag">Style</span>
+    <select id="animMode" title="Animation Style">
+      <option value="vortex" selected>Orbital Vortex</option>
+      <option value="glitch">Liquid Glitch</option>
+      <option value="shockwave">Radial Shockwave</option>
+      <option value="scan">Bio-Pulse Scan</option>
+      <option value="rain">Quantum Rain</option>
+      <option value="cipher">Cipher Decrypt</option>
+    </select>
+    <button id="replayBtn" class="btn-accent" title="Replay Animation">↻ Replay</button>
+    <button id="loopBtn" class="btn-active" title="Toggle Continuous Loop">∞ Loop</button>
+    <button id="newPhotoBtn" title="Upload Another Image">New</button>
+    <button id="settingsBtn" class="btn-icon" title="Studio Controls">⚙</button>
+  </div>
+
+  <!-- Collapsible Studio Drawer -->
+  <div class="drawer" id="drawer">
+    <div class="field">
+      <div class="field-head"><span>Color Palette</span></div>
+      <select id="colorMode" style="width:100%;">
+        <option value="rgb" selected>True Color (RGB)</option>
+        <option value="neon">Obsidian Neon (Cyan–Violet)</option>
+        <option value="synth">Sunset Synth (Magenta–Gold)</option>
+        <option value="matrix">Emerald Terminal</option>
+        <option value="ice">Ice Blueprint</option>
+        <option value="amber">Warm Amber CRT</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <div class="field-head"><span>Glyph Set</span></div>
+      <select id="glyphMode" style="width:100%;">
+        <option value="detailed" selected>Detailed Classic</option>
+        <option value="blocks">Dense Blocks (█▓▒░)</option>
+        <option value="minimal">Minimalist Mono</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <span>Resolution</span>
+        <span class="field-val" id="widthVal">140</span>
+      </div>
+      <input id="widthSlider" type="range" min="60" max="210" step="2" value="140" />
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <span>Contrast</span>
+        <span class="field-val" id="contrastVal">1.25</span>
+      </div>
+      <input id="contrastSlider" type="range" min="0.8" max="2.4" step="0.05" value="1.25" />
+    </div>
+
+    <div class="field">
+      <div class="field-head">
+        <span>Glow Intensity</span>
+        <span class="field-val" id="glowVal">65%</span>
+      </div>
+      <input id="glowSlider" type="range" min="0" max="100" step="5" value="65" />
+    </div>
+
+    <label class="toggle-row">
+      <span>Living Shimmer</span>
+      <input id="shimmerToggle" type="checkbox" checked />
+    </label>
+
+    <div class="divider"></div>
+
+    <div class="drawer-grid">
+      <button id="compareBtn">Original</button>
+      <button id="fullscreenBtn">Fullscreen</button>
+      <button id="copyBtn">Copy ASCII</button>
+      <button id="downloadPngBtn">Export PNG</button>
+    </div>
+  </div>
+
+  <!-- Bottom-Left Live Badge -->
+  <div class="status-pill" id="statusPill">
+    <span class="live-dot"></span>
+    <span id="statusText">Ready</span>
+  </div>
+
+  <!-- Bottom-Right Interaction Hint -->
+  <div class="hint-pill" id="hintPill">
+    Hover to ripple • Click for shockwave • Double-click to replay
+  </div>
+
+  <script>
+    const GLYPH_SETS = {
+      detailed: "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXzcvunxrjft/\\|()1{}[]?-_+~<>i!lI;:,\"^`'. ",
+      blocks: "█▓▒░ ",
+      minimal: "@#%*+=-:. "
+    };
+
+    const ambientCanvas = document.getElementById("ambientCanvas");
+    const ambCtx = ambientCanvas.getContext("2d");
+    const canvas = document.getElementById("asciiCanvas");
+    const ctx = canvas.getContext("2d");
+    const photoOverlay = document.getElementById("photoOverlay");
+    const dropzone = document.getElementById("dropzone");
+    const uploadInput = document.getElementById("uploadInput");
+
+    const cornerBar = document.getElementById("cornerBar");
+    const drawer = document.getElementById("drawer");
+    const statusPill = document.getElementById("statusPill");
+    const statusText = document.getElementById("statusText");
+    const hintPill = document.getElementById("hintPill");
+
+    const animModeEl = document.getElementById("animMode");
+    const colorModeEl = document.getElementById("colorMode");
+    const glyphModeEl = document.getElementById("glyphMode");
+    const widthSlider = document.getElementById("widthSlider");
+    const contrastSlider = document.getElementById("contrastSlider");
+    const glowSlider = document.getElementById("glowSlider");
+    const shimmerToggle = document.getElementById("shimmerToggle");
+
+    const widthVal = document.getElementById("widthVal");
+    const contrastVal = document.getElementById("contrastVal");
+    const glowVal = document.getElementById("glowVal");
+
+    const replayBtn = document.getElementById("replayBtn");
+    const loopBtn = document.getElementById("loopBtn");
+    const newPhotoBtn = document.getElementById("newPhotoBtn");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const compareBtn = document.getElementById("compareBtn");
+    const fullscreenBtn = document.getElementById("fullscreenBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const downloadPngBtn = document.getElementById("downloadPngBtn");
+
+    const sourceImg = new Image();
+    const sampleCanvas = document.createElement("canvas");
+    const sampleCtx = sampleCanvas.getContext("2d");
+
+    let hasImage = false;
+    let cells = [];
+    let cols = 140;
+    let rows = 50;
+    let cellW = 8;
+    let cellH = 13;
+    let drawW = 800;
+    let drawH = 500;
+    let fontSize = 11;
+    let rafId = null;
+    let animStart = 0;
+    let plainAsciiText = "";
+    let showOriginal = false;
+
+    const mouse = { x: -9999, y: -9999, active: false };
+    const shockwaves = []; // { x, y, born }
+
+    const ANIM_DURATION = 2600;
+    const HOLD_DURATION = 1600;
+    let autoLoop = true;
+    const CIPHER_POOL = "01#$%&*+=-~?/<>XYZA";
+
+    function randChar(set) {
+      return set[Math.floor(Math.random() * Math.max(1, set.length - 2))];
+    }
+
+    /* ---------------- Ambient Empty-State Background ---------------- */
+    let ambParticles = [];
+    function initAmbient() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ambientCanvas.width = w * dpr;
+      ambientCanvas.height = h * dpr;
+      ambCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ambParticles = [];
+      const count = Math.min(180, Math.floor((w * h) / 7500));
+      for (let i = 0; i < count; i++) {
+        ambParticles.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          vy: 0.25 + Math.random() * 0.75,
+          ch: CIPHER_POOL[Math.floor(Math.random() * CIPHER_POOL.length)],
+          size: 10 + Math.floor(Math.random() * 6),
+          alpha: 0.08 + Math.random() * 0.22,
+          hue: Math.random() > 0.5 ? 198 : 272,
+          tick: Math.random() * 100
+        });
+      }
+    }
+
+    function renderAmbient() {
+      if (hasImage) return;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      ambCtx.clearRect(0, 0, w, h);
+      ambCtx.textAlign = "center";
+      for (const p of ambParticles) {
+        p.y += p.vy;
+        p.tick += 1;
+        if (p.tick > 45 + Math.random() * 30) {
+          p.ch = CIPHER_POOL[Math.floor(Math.random() * CIPHER_POOL.length)];
+          p.tick = 0;
+        }
+        if (p.y > h + 20) {
+          p.y = -20;
+          p.x = Math.random() * w;
+        }
+        ambCtx.font = `500 ${p.size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ambCtx.fillStyle = `hsla(${p.hue}, 88%, 68%, ${p.alpha})`;
+        ambCtx.fillText(p.ch, p.x, p.y);
+      }
+      requestAnimationFrame(renderAmbient);
+    }
+
+    /* ---------------- Portrait Processing ---------------- */
+    function loadFile(file) {
+      if (!file || !file.type.startsWith("image/")) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        sourceImg.src = ev.target.result;
+        photoOverlay.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function enterStudio() {
+      hasImage = true;
+      ambientCanvas.classList.add("hidden");
+      dropzone.classList.add("hidden");
+      canvas.classList.add("visible");
+      cornerBar.classList.add("visible");
+      statusPill.classList.add("visible");
+      hintPill.classList.add("visible");
+      showOriginal = false;
+      photoOverlay.classList.remove("visible");
+      compareBtn.textContent = "Original";
+    }
+
+    function buildGrid() {
+      if (!hasImage || !sourceImg.naturalWidth) return;
+
+      const glyphs = GLYPH_SETS[glyphModeEl.value];
+      cols = parseInt(widthSlider.value, 10);
+      const contrast = parseFloat(contrastSlider.value);
+      const aspect = sourceImg.naturalHeight / sourceImg.naturalWidth;
+      rows = Math.max(16, Math.round(cols * aspect * 0.56));
+
+      sampleCanvas.width = cols;
+      sampleCanvas.height = rows;
+      sampleCtx.drawImage(sourceImg, 0, 0, cols, rows);
+      const data = sampleCtx.getImageData(0, 0, cols, rows).data;
+
+      cells = [];
+      const textLines = [];
+      const cx = (cols - 1) / 2;
+      const cy = (rows - 1) / 2;
+      const maxDist = Math.hypot(cx, cy) || 1;
+
+      for (let y = 0; y < rows; y++) {
+        let line = "";
+        for (let x = 0; x < cols; x++) {
+          const idx = (y * cols + x) * 4;
+          const r = data[idx];
+          const g = data[idx + 1];
+          const b = data[idx + 2];
+
+          let lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          lum = (lum - 0.5) * contrast + 0.5;
+          lum = Math.max(0, Math.min(1, lum));
+
+          const ch = glyphs[Math.min(glyphs.length - 1, Math.floor((1 - lum) * (glyphs.length - 1)))];
+          line += ch;
+
+          const dx = x - cx;
+          const dy = y - cy;
+          const radial = Math.hypot(dx, dy) / maxDist;
+          const angle = Math.atan2(dy, dx);
+          const hash = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+
+          cells.push({
+            x, y, r, g, b, lum, ch,
+            radial,
+            angle,
+            hash,
+            colDelay: (x / cols) * 0.18 + (Math.abs(Math.sin(x * 31.7) * 437.3) % 1) * 0.28,
+            bandOffset: Math.sin(y * 0.45) * 0.5 + Math.cos(y * 0.17) * 0.5,
+            phase: hash * Math.PI * 2
+          });
+        }
+        textLines.push(line);
+      }
+      plainAsciiText = textLines.join("\n");
+
+      // Size canvas to fill viewport gracefully
+      const vw = Math.max(320, window.innerWidth);
+      const vh = Math.max(240, window.innerHeight);
+      const imgAspect = sourceImg.naturalWidth / sourceImg.naturalHeight;
+      drawW = vw;
+      drawH = drawW / imgAspect;
+      if (drawH > vh) {
+        drawH = vh;
+        drawW = drawH * imgAspect;
+      }
+
+      cellW = drawW / cols;
+      cellH = drawH / rows;
+      fontSize = Math.max(6, cellH * 1.03);
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(drawW * dpr);
+      canvas.height = Math.round(drawH * dpr);
+      canvas.style.width = `${Math.round(drawW)}px`;
+      canvas.style.height = `${Math.round(drawH)}px`;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.textBaseline = "top";
+      ctx.textAlign = "center";
+      ctx.font = `700 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+
+      updateStatus();
+    }
+
+    function updateStatus() {
+      const styleLabel = animModeEl.options[animModeEl.selectedIndex].text;
+      statusText.textContent = `${cols}×${rows} • ${styleLabel}`;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function getCellRGB(cell, mode, boost, shimmer) {
+      const glowAmt = parseInt(glowSlider.value, 10) / 100;
+      const lum = Math.max(0, Math.min(1, cell.lum + shimmer));
+      const f = 1 + boost * (0.45 + glowAmt * 0.55);
+
+      let r = 0, g = 0, b = 0;
+
+      if (mode === "rgb") {
+        r = cell.r * f + boost * 42 * glowAmt;
+        g = cell.g * f + boost * 42 * glowAmt;
+        b = cell.b * f + boost * 42 * glowAmt;
+      } else if (mode === "neon") {
+        const mix = (cell.x / cols) * 0.65 + (cell.y / rows) * 0.35;
+        r = lerp(30, 195, mix) * (0.28 + lum * 0.95) * f;
+        g = lerp(225, 80, mix) * (0.28 + lum * 0.95) * f;
+        b = lerp(255, 255, mix) * (0.35 + lum * 0.92) * f;
+      } else if (mode === "synth") {
+        const mix = cell.y / rows;
+        r = lerp(255, 251, mix) * (0.3 + lum * 0.95) * f;
+        g = lerp(55, 191, mix) * (0.25 + lum * 0.95) * f;
+        b = lerp(175, 36, mix) * (0.25 + lum * 0.95) * f;
+      } else if (mode === "matrix") {
+        r = (lum * 65 + boost * 130 * glowAmt);
+        g = (65 + lum * 190) * f;
+        b = (25 + lum * 75 + boost * 100 * glowAmt);
+      } else if (mode === "ice") {
+        r = (90 + lum * 165) * f;
+        g = (175 + lum * 80) * f;
+        b = (225 + lum * 30) * f;
+      } else {
+        // amber
+        const v = (65 + lum * 190) * f;
+        r = v;
+        g = v * 0.62;
+        b = v * 0.14 + boost * 70 * glowAmt;
+      }
+
+      return [
+        Math.min(255, Math.max(0, Math.round(r))),
+        Math.min(255, Math.max(0, Math.round(g))),
+        Math.min(255, Math.max(0, Math.round(b)))
+      ];
+    }
+
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - x, 3);
+    }
+
+    function renderFrame(now) {
+      const elapsed = now - animStart;
+      const t = Math.max(0, Math.min(1, elapsed / ANIM_DURATION));
+      const mode = colorModeEl.value;
+      const anim = animModeEl.value;
+      const glyphs = GLYPH_SETS[glyphModeEl.value];
+      const glowAmt = parseInt(glowSlider.value, 10) / 100;
+      const shimmerOn = shimmerToggle.checked;
+
+      // Clear background
+      ctx.fillStyle = "#050608";
+      ctx.fillRect(0, 0, drawW, drawH);
+
+      // Update active shockwaves
+      for (let s = shockwaves.length - 1; s >= 0; s--) {
+        if (now - shockwaves[s].born > 1200) shockwaves.splice(s, 1);
+      }
+
+      const scanRow = t * (rows + 8) - 4;
+      const waveRadius = t * 1.28;
+      const centerX = drawW * 0.5;
+      const centerY = drawH * 0.5;
+
+      for (let i = 0; i < cells.length; i++) {
+        const c = cells[i];
+        let px = c.x * cellW + cellW * 0.5;
+        let py = c.y * cellH;
+        let alpha = 1;
+        let boost = 0;
+        let glyph = c.ch;
+        let drawGlitch = false;
+
+        if (t < 1) {
+          if (anim === "vortex") {
+            // Spiral inward from galaxy ring into portrait coordinates
+            const local = Math.max(0, Math.min(1, (t - c.radial * 0.25) / 0.72));
+            const e = easeOutCubic(local);
+            const swirl = (1 - e) * 3.8;
+            const radius = (1 - e) * Math.max(drawW, drawH) * 0.42;
+            px = lerp(centerX + Math.cos(c.angle + swirl) * radius, px, e);
+            py = lerp(centerY + Math.sin(c.angle + swirl) * radius * 0.72, py, e);
+            alpha = Math.min(1, local * 1.8);
+            boost = (1 - e) * 0.9;
+            if (local < 0.78) glyph = randChar(CIPHER_POOL);
+          } else if (anim === "glitch") {
+            // Chromatic RGB split + horizontal slice jitter snapping into focus
+            const lockAt = c.hash * 0.35 + (c.y / rows) * 0.35 + 0.1;
+            if (t < lockAt - 0.12) {
+              alpha = 0;
+            } else {
+              const jitter = Math.max(0, 1 - (t - (lockAt - 0.12)) / 0.32);
+              const slice = Math.sin(c.y * 0.7 + now * 0.04) * c.bandOffset;
+              px += slice * jitter * 48;
+              boost = jitter * 0.95;
+              if (jitter > 0.18) {
+                drawGlitch = true;
+                glyph = randChar(glyphs);
+              }
+            }
+          } else if (anim === "shockwave") {
+            const distDiff = c.radial - waveRadius;
+            if (distDiff > 0.05) {
+              alpha = 0;
+            } else if (distDiff > -0.14) {
+              const energy = 1 - Math.abs(distDiff + 0.04) / 0.14;
+              boost = Math.max(0, energy * 1.15);
+              glyph = distDiff > -0.05 ? randChar(CIPHER_POOL) : c.ch;
+              const push = energy * 10;
+              px += Math.cos(c.angle) * push;
+              py += Math.sin(c.angle) * push;
+            }
+          } else if (anim === "scan") {
+            const dist = c.y - scanRow;
+            if (dist > 3) {
+              alpha = 0;
+            } else if (dist > -2.5) {
+              boost = Math.max(0, 1 - Math.abs(dist) / 3.2);
+              if (dist > 0.2) glyph = randChar(CIPHER_POOL);
+            }
+          } else if (anim === "rain") {
+            const thresh = c.colDelay * 0.7 + (c.y / rows) * 0.5;
+            if (t < thresh - 0.16) {
+              alpha = 0;
+            } else if (t < thresh) {
+              const k = 1 - (thresh - t) / 0.16;
+              py -= (1 - k) * 32;
+              boost = 1 - k * 0.35;
+              glyph = randChar(CIPHER_POOL);
+            }
+          } else if (anim === "cipher") {
+            const thresh = (c.x / cols) * 0.45 + c.hash * 0.42;
+            if (t < thresh - 0.22) {
+              alpha = 0.08;
+              glyph = randChar(CIPHER_POOL);
+              boost = 0.1;
+            } else if (t < thresh) {
+              glyph = randChar(CIPHER_POOL);
+              boost = 0.85;
+            }
+          }
+        }
+
+        if (alpha <= 0.01) continue;
+
+        // Ambient living shimmer
+        let shimmer = 0;
+        if (shimmerOn) {
+          shimmer = Math.sin(now * 0.0022 + c.phase) * 0.045;
+        }
+
+        // Mouse magnetic ripple + glow
+        if (mouse.active) {
+          const dx = px - mouse.x;
+          const dy = (py + cellH * 0.5) - mouse.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 120) {
+            const m = 1 - d / 120;
+            boost = Math.max(boost, m * 0.95);
+            const push = m * 5;
+            if (d > 1) {
+              px += (dx / d) * push;
+              py += (dy / d) * push;
+            }
+          }
+        }
+
+        // Click shockwaves
+        for (let s = 0; s < shockwaves.length; s++) {
+          const sw = shockwaves[s];
+          const age = (now - sw.born) / 1000;
+          const rad = age * Math.max(drawW, drawH) * 0.72;
+          const dx = px - sw.x;
+          const dy = (py + cellH * 0.5) - sw.y;
+          const d = Math.hypot(dx, dy);
+          const ringDist = Math.abs(d - rad);
+          if (ringDist < 38) {
+            const wavePower = (1 - ringDist / 38) * Math.max(0, 1 - age / 1.1);
+            boost = Math.max(boost, wavePower * 1.15);
+            if (d > 1) {
+              px += (dx / d) * wavePower * 9;
+              py += (dy / d) * wavePower * 9;
+            }
+          }
+        }
+
+        const [r, g, b] = getCellRGB(c, mode, boost, shimmer);
+        ctx.globalAlpha = alpha;
+
+        if (drawGlitch) {
+          // Chromatic split ghost draw
+          ctx.fillStyle = "rgba(255, 45, 117, 0.75)";
+          ctx.fillText(glyph, px - 5, py);
+          ctx.fillStyle = "rgba(56, 189, 248, 0.75)";
+          ctx.fillText(glyph, px + 5, py);
+        }
+
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillText(glyph, px, py);
+      }
+
+      ctx.globalAlpha = 1;
+
+      // Glowing laser beam for Bio-Pulse Scan
+      if (t < 1 && anim === "scan") {
+        const yBar = scanRow * cellH;
+        const grad = ctx.createLinearGradient(0, yBar - 30, 0, yBar + 16);
+        const beamColor = mode === "amber"
+          ? "rgba(251, 191, 36, "
+          : mode === "matrix"
+          ? "rgba(74, 222, 128, "
+          : mode === "synth"
+          ? "rgba(244, 114, 182, "
+          : "rgba(56, 189, 248, ";
+        grad.addColorStop(0, beamColor + "0)");
+        grad.addColorStop(0.65, beamColor + (0.28 + glowAmt * 0.35) + ")");
+        grad.addColorStop(1, beamColor + "0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, yBar - 30, drawW, 46);
+      }
+
+      // Auto-loop full animation continuously
+      if (autoLoop && elapsed >= ANIM_DURATION + HOLD_DURATION) {
+        animStart = now;
+      }
+
+      // Continue loop while animating, auto-looping, shimmering, hovering, or shockwave active
+      if (autoLoop || t < 1 || shimmerOn || mouse.active || shockwaves.length > 0) {
+        rafId = requestAnimationFrame(renderFrame);
+      } else {
+        rafId = null;
+      }
+    }
+
+    function startAnimation() {
+      if (!hasImage) return;
+      if (rafId) cancelAnimationFrame(rafId);
+      animStart = performance.now();
+      updateStatus();
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    function ensureLoop() {
+      if (hasImage && !rafId) rafId = requestAnimationFrame(renderFrame);
+    }
+
+    /* ---------------- Event Listeners ---------------- */
+    dropzone.addEventListener("click", () => uploadInput.click());
+    newPhotoBtn.addEventListener("click", () => uploadInput.click());
+    uploadInput.addEventListener("change", (e) => {
+      loadFile(e.target.files?.[0]);
+      uploadInput.value = "";
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      window.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      window.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+      });
+    });
+    window.addEventListener("drop", (e) => {
+      loadFile(e.dataTransfer?.files?.[0]);
+    });
+    window.addEventListener("paste", (e) => {
+      const items = e.clipboardData?.items || [];
+      for (const item of items) {
+        if (item.type.startsWith("image/")) {
+          loadFile(item.getAsFile());
+          break;
+        }
+      }
+    });
+
+    sourceImg.onload = () => {
+      enterStudio();
+      buildGrid();
+      startAnimation();
+    };
+
+    settingsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      drawer.classList.toggle("open");
+    });
+    document.addEventListener("click", (e) => {
+      if (!drawer.contains(e.target) && !e.target.closest(".corner-bar")) {
+        drawer.classList.remove("open");
+      }
+    });
+
+    canvas.addEventListener("mousemove", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      mouse.x = (e.clientX - rect.left) * (drawW / rect.width);
+      mouse.y = (e.clientY - rect.top) * (drawH / rect.height);
+      mouse.active = true;
+      ensureLoop();
+    });
+    canvas.addEventListener("mouseleave", () => {
+      mouse.active = false;
+      ensureLoop();
+    });
+    canvas.addEventListener("click", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      shockwaves.push({
+        x: (e.clientX - rect.left) * (drawW / rect.width),
+        y: (e.clientY - rect.top) * (drawH / rect.height),
+        born: performance.now()
+      });
+      ensureLoop();
+    });
+    canvas.addEventListener("dblclick", startAnimation);
+
+    replayBtn.addEventListener("click", () => {
+      if (showOriginal) {
+        showOriginal = false;
+        photoOverlay.classList.remove("visible");
+        compareBtn.textContent = "Original";
+      }
+      startAnimation();
+    });
+
+    loopBtn.addEventListener("click", () => {
+      autoLoop = !autoLoop;
+      loopBtn.classList.toggle("btn-active", autoLoop);
+      loopBtn.textContent = autoLoop ? "∞ Loop" : "Loop Off";
+      if (autoLoop) {
+        startAnimation();
+      } else {
+        updateStatus();
+      }
+    });
+
+    animModeEl.addEventListener("change", startAnimation);
+    colorModeEl.addEventListener("change", ensureLoop);
+    glyphModeEl.addEventListener("change", () => {
+      buildGrid();
+      ensureLoop();
+    });
+
+    widthSlider.addEventListener("input", () => {
+      widthVal.textContent = widthSlider.value;
+      buildGrid();
+      ensureLoop();
+    });
+    contrastSlider.addEventListener("input", () => {
+      contrastVal.textContent = parseFloat(contrastSlider.value).toFixed(2);
+      buildGrid();
+      ensureLoop();
+    });
+    glowSlider.addEventListener("input", () => {
+      glowVal.textContent = `${glowSlider.value}%`;
+      ensureLoop();
+    });
+    shimmerToggle.addEventListener("change", ensureLoop);
+
+    compareBtn.addEventListener("click", () => {
+      showOriginal = !showOriginal;
+      photoOverlay.classList.toggle("visible", showOriginal);
+      compareBtn.textContent = showOriginal ? "Show ASCII" : "Original";
+    });
+
+    fullscreenBtn.addEventListener("click", () => {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.();
+        fullscreenBtn.textContent = "Exit Full";
+      } else {
+        document.exitFullscreen?.();
+        fullscreenBtn.textContent = "Fullscreen";
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(plainAsciiText);
+        copyBtn.textContent = "✓ Copied";
+      } catch {
+        copyBtn.textContent = "Failed";
+      }
+      setTimeout(() => (copyBtn.textContent = "Copy ASCII"), 1600);
+    });
+
+    downloadPngBtn.addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = "ascii-atelier-portrait.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (!hasImage) {
+          initAmbient();
+        } else {
+          buildGrid();
+          ensureLoop();
+        }
+      }, 120);
+    });
+
+    // Boot ambient landing animation
+    initAmbient();
+    renderAmbient();
+  </script>
+</body>
+</html>
