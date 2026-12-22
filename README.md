@@ -15,10 +15,7 @@ Everything runs locally in your browser. No server, no uploads, and no installat
 
 ## Getting Started
 
-1. Download or clone this repository.
-2. Open `index.html` in your browser.
-3. Select an image.
-4. Generate your ASCII portrait!
+just download the html file and open.
 
 ## Tech Stack
 
