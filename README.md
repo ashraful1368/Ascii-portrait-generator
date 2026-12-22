@@ -30,4 +30,3 @@ Everything runs locally in your browser. No server, no uploads, and no installat
 
 Your images stay on your device. Image processing happens locally in your browser.
 
-ils.
